@@ -1,0 +1,127 @@
+name: bankflow
+
+services:
+  postgres-account:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: bankflow_account
+      POSTGRES_USER: bankflow
+      POSTGRES_PASSWORD: ${ACCOUNT_DB_PASSWORD:-change-me}
+    ports:
+      - "${POSTGRES_ACCOUNT_HOST_PORT:-5432}:5432"
+    volumes:
+      - postgres-account-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bankflow -d bankflow_account"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - bankflow-network
+
+  postgres-transfer:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: bankflow_transfer
+      POSTGRES_USER: bankflow
+      POSTGRES_PASSWORD: ${TRANSFER_DB_PASSWORD:-change-me}
+    ports:
+      - "${POSTGRES_TRANSFER_HOST_PORT:-5433}:5432"
+    volumes:
+      - postgres-transfer-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bankflow -d bankflow_transfer"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - bankflow-network
+
+  account-service:
+    build:
+      context: .
+      dockerfile: account-service/Dockerfile
+    environment:
+      ACCOUNT_DB_URL: jdbc:postgresql://postgres-account:5432/bankflow_account
+      ACCOUNT_DB_USER: bankflow
+      ACCOUNT_DB_PASSWORD: ${ACCOUNT_DB_PASSWORD:-change-me}
+      ACCOUNT_GRPC_PORT: 9091
+    ports:
+      - "${ACCOUNT_HTTP_PORT:-8081}:8081"
+      - "${ACCOUNT_GRPC_PORT:-9091}:9091"
+    depends_on:
+      postgres-account:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8081/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+    networks:
+      - bankflow-network
+
+  transfer-service:
+    build:
+      context: .
+      dockerfile: transfer-service/Dockerfile
+    environment:
+      TRANSFER_DB_URL: jdbc:postgresql://postgres-transfer:5432/bankflow_transfer
+      TRANSFER_DB_USER: bankflow
+      TRANSFER_DB_PASSWORD: ${TRANSFER_DB_PASSWORD:-change-me}
+      TRANSFER_GRPC_PORT: 9092
+      ACCOUNT_GRPC_HOST: account-service
+      ACCOUNT_GRPC_PORT: 9091
+      ACCOUNT_GRPC_DEADLINE_SECONDS: 3
+    ports:
+      - "${TRANSFER_HTTP_PORT:-8082}:8082"
+      - "${TRANSFER_GRPC_PORT:-9092}:9092"
+    depends_on:
+      postgres-transfer:
+        condition: service_healthy
+      account-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8082/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+    networks:
+      - bankflow-network
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    environment:
+      SERVER_PORT: 8080
+      ACCOUNT_GRPC_HOST: account-service
+      ACCOUNT_GRPC_PORT: 9091
+      ACCOUNT_GRPC_DEADLINE_SECONDS: 3
+      TRANSFER_GRPC_HOST: transfer-service
+      TRANSFER_GRPC_PORT: 9092
+      TRANSFER_GRPC_DEADLINE_SECONDS: 5
+    ports:
+      - "${API_GATEWAY_PORT:-8080}:8080"
+    depends_on:
+      account-service:
+        condition: service_healthy
+      transfer-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+    networks:
+      - bankflow-network
+
+volumes:
+  postgres-account-data:
+  postgres-transfer-data:
+
+networks:
+  bankflow-network:
+    driver: bridge
