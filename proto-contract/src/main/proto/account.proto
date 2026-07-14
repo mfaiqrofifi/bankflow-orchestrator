@@ -1,0 +1,90 @@
+syntax = "proto3";
+
+package bankflow.account.v1;
+
+option java_multiple_files = true;
+option java_package = "com.mfaiq.bankflow.proto.account.v1";
+option java_outer_classname = "AccountProto";
+
+// Provides account lookup and balance mutation operations for internal services.
+service AccountService {
+  // Retrieves account details by account number.
+  rpc GetAccount(GetAccountRequest) returns (AccountResponse);
+
+  // Retrieves the current account balance.
+  rpc GetBalance(GetBalanceRequest) returns (BalanceResponse);
+
+  // Debits an amount from an account balance.
+  rpc Debit(DebitRequest) returns (BalanceMutationResponse);
+
+  // Credits an amount to an account balance.
+  rpc Credit(CreditRequest) returns (BalanceMutationResponse);
+}
+
+// Represents the lifecycle status of an account.
+enum AccountStatus {
+  ACCOUNT_STATUS_UNSPECIFIED = 0;
+  ACCOUNT_STATUS_ACTIVE = 1;
+  ACCOUNT_STATUS_BLOCKED = 2;
+  ACCOUNT_STATUS_CLOSED = 3;
+}
+
+message GetAccountRequest {
+  string account_number = 1;
+}
+
+message GetBalanceRequest {
+  string account_number = 1;
+}
+
+message AccountResponse {
+  string account_number = 1;
+  string customer_name = 2;
+
+  // Balance in the smallest applicable currency unit.
+  int64 balance = 3;
+
+  string currency = 4;
+  AccountStatus status = 5;
+}
+
+message BalanceResponse {
+  string account_number = 1;
+
+  // Balance in the smallest applicable currency unit.
+  int64 balance = 2;
+
+  string currency = 3;
+}
+
+message DebitRequest {
+  string account_number = 1;
+
+  // Debit amount in the smallest applicable currency unit.
+  int64 amount = 2;
+
+  string transaction_reference = 3;
+}
+
+message CreditRequest {
+  string account_number = 1;
+
+  // Credit amount in the smallest applicable currency unit.
+  int64 amount = 2;
+
+  string transaction_reference = 3;
+}
+
+message BalanceMutationResponse {
+  string account_number = 1;
+
+  // Balance before mutation, in the smallest applicable currency unit.
+  int64 previous_balance = 2;
+
+  // Balance after mutation, in the smallest applicable currency unit.
+  int64 current_balance = 3;
+
+  string transaction_reference = 4;
+  bool successful = 5;
+  string message = 6;
+}

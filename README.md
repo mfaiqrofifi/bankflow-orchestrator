@@ -8,7 +8,7 @@ BankFlow is a personal backend portfolio project designed to demonstrate a clean
 
 ## Current status
 
-**Step 1 — Project Bootstrap.** The repository currently contains only the compilable multi-module foundation; banking features and infrastructure are not implemented yet.
+**Step 2 — Protobuf Contracts and gRPC Code Generation.** The repository now defines the internal service contracts and generates their Java messages and stubs during the Maven build. gRPC servers, clients, and banking business features are not implemented yet.
 
 ## Technology stack
 
@@ -23,6 +23,28 @@ BankFlow is a personal backend portfolio project designed to demonstrate a clean
 - `account-service` — Spring Boot foundation for future account operations.
 - `transfer-service` — Spring Boot foundation for future transfer orchestration.
 - `api-gateway` — Spring Boot web foundation for the future REST-facing gateway.
+
+## gRPC Contracts
+
+- `account.proto` defines the contract owned by Account Service.
+- `transfer.proto` defines the contract owned by Transfer Service.
+- Maven generates Java protobuf messages and gRPC service stubs during the build.
+- Generated Java source code lives under `target` and is not committed.
+- External clients will later communicate through REST exposed by API Gateway.
+- Internal service-to-service communication will use gRPC.
+
+Generate only the protobuf contract module and its required reactor dependencies:
+
+```shell
+mvn -pl proto-contract -am clean generate-sources
+```
+
+Generated files can be inspected in:
+
+```text
+proto-contract/target/generated-sources/protobuf/java
+proto-contract/target/generated-sources/protobuf/grpc-java
+```
 
 ## Prerequisites
 

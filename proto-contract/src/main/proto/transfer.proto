@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package bankflow.transfer.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "com.mfaiq.bankflow.proto.transfer.v1";
+option java_outer_classname = "TransferProto";
+
+// Provides transfer creation and lookup operations for internal clients.
+service TransferService {
+  // Creates a transfer using a caller-supplied idempotency key.
+  rpc CreateTransfer(CreateTransferRequest) returns (TransferResponse);
+
+  // Retrieves a transfer by its service-generated reference identifier.
+  rpc GetTransfer(GetTransferRequest) returns (TransferResponse);
+}
+
+// Represents the processing status of a transfer.
+enum TransferStatus {
+  TRANSFER_STATUS_UNSPECIFIED = 0;
+  TRANSFER_STATUS_PENDING = 1;
+  TRANSFER_STATUS_SUCCESS = 2;
+  TRANSFER_STATUS_FAILED = 3;
+  TRANSFER_STATUS_COMPENSATED = 4;
+}
+
+message CreateTransferRequest {
+  string idempotency_key = 1;
+  string source_account = 2;
+  string destination_account = 3;
+
+  // Transfer amount in the smallest applicable currency unit.
+  int64 amount = 4;
+
+  string currency = 5;
+  string description = 6;
+}
+
+message GetTransferRequest {
+  string reference_id = 1;
+}
+
+message TransferResponse {
+  string reference_id = 1;
+  string idempotency_key = 2;
+  string source_account = 3;
+  string destination_account = 4;
+
+  // Transfer amount in the smallest applicable currency unit.
+  int64 amount = 5;
+
+  string currency = 6;
+  string description = 7;
+  TransferStatus status = 8;
+  string failure_reason = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp completed_at = 11;
+}
