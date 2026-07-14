@@ -8,7 +8,7 @@ BankFlow is a personal backend portfolio project demonstrating a service-oriente
 
 ## Current status
 
-**Step 4 — Transfer Service and Ledger Implemented.** Account Service owns balances, while Transfer Service now orchestrates idempotent transfers, compensation, transfer persistence, and a simplified double-entry audit ledger. API Gateway business endpoints are not implemented yet.
+**Step 5 — REST API Gateway Implemented.** Public HTTP clients can now create and query transfers and read account balances through a stateless Spring MVC gateway. The gateway translates JSON to internal gRPC calls, applies deadlines, validates requests, returns correlation IDs, and maps gRPC failures to consistent HTTP errors.
 
 ## Technology stack
 
@@ -26,7 +26,7 @@ BankFlow is a personal backend portfolio project demonstrating a service-oriente
 - `proto-contract` — shared protobuf messages and generated gRPC service classes.
 - `account-service` — account lookup and idempotent balance mutations over gRPC.
 - `transfer-service` — transfer orchestration, compensation, persistence, and ledger over gRPC.
-- `api-gateway` — Spring Boot foundation for the future REST-facing gateway.
+- `api-gateway` — public REST adapter for Transfer Service and Account Service.
 
 Generated Java protobuf sources live under `target` and are not committed. Generate them with:
 
@@ -103,9 +103,70 @@ The amounts are equal. Failed or compensated transfers do not receive normal suc
 - `COMPENSATED`
 - internal `COMPENSATION_FAILED`, mapped to protobuf `FAILED`
 
+## API Gateway
+
+API Gateway listens on HTTP port `8080`. It does not access either PostgreSQL database and does not contain transfer orchestration or balance mutation logic.
+
+| Method | Endpoint | Downstream RPC |
+| --- | --- | --- |
+| `POST` | `/api/v1/transfers` | Transfer Service `CreateTransfer` |
+| `GET` | `/api/v1/transfers/{referenceId}` | Transfer Service `GetTransfer` |
+| `GET` | `/api/v1/accounts/{accountNumber}/balance` | Account Service `GetBalance` |
+
+`POST /api/v1/transfers` requires an `Idempotency-Key` header. The gateway consistently returns HTTP `200 OK`, including newly processed transfers, because the current protobuf response does not distinguish a new transfer from an idempotent replay.
+
+Every response contains `X-Correlation-ID`. A supplied nonblank value is preserved; otherwise the gateway generates a UUID and includes it in logs and JSON error responses. Correlation IDs are currently gateway-local and are not propagated as gRPC metadata.
+
+Account calls use a default 3-second deadline and transfer calls use a default 5-second deadline. Channels are reused and automatic gRPC retry is disabled.
+
+### HTTP error mapping
+
+| gRPC status | HTTP status |
+| --- | --- |
+| `INVALID_ARGUMENT` | `400 Bad Request` |
+| `NOT_FOUND` | `404 Not Found` |
+| `ALREADY_EXISTS`, `ABORTED` | `409 Conflict` |
+| `FAILED_PRECONDITION` | `422 Unprocessable Entity` |
+| `DEADLINE_EXCEEDED` | `504 Gateway Timeout` |
+| `UNAVAILABLE` | `503 Service Unavailable` |
+| `UNAUTHENTICATED` | `401 Unauthorized` |
+| `PERMISSION_DENIED` | `403 Forbidden` |
+| `RESOURCE_EXHAUSTED` | `429 Too Many Requests` |
+| `CANCELLED`, `INTERNAL`, `UNKNOWN` | `502 Bad Gateway` |
+
+### Curl examples
+
+Create a transfer:
+
+```shell
+curl -X POST http://localhost:8080/api/v1/transfers \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: demo-transfer-001" \
+  -H "X-Correlation-ID: demo-correlation-001" \
+  -d '{
+    "sourceAccount": "100000001",
+    "destinationAccount": "100000002",
+    "amount": 150000,
+    "currency": "IDR",
+    "description": "Portfolio transfer demo"
+  }'
+```
+
+Get the returned transfer:
+
+```shell
+curl http://localhost:8080/api/v1/transfers/TRF-EXAMPLE
+```
+
+Get an account balance:
+
+```shell
+curl http://localhost:8080/api/v1/accounts/100000001/balance
+```
+
 ## Configuration
 
-Account Service and Transfer Service use separate PostgreSQL databases.
+Account Service and Transfer Service use separate PostgreSQL databases. API Gateway has no database.
 
 | Variable | Default |
 | --- | --- |
@@ -118,8 +179,9 @@ Account Service and Transfer Service use separate PostgreSQL databases.
 | `TRANSFER_DB_PASSWORD` | `change-me` |
 | `TRANSFER_GRPC_PORT` | `9092` |
 | `ACCOUNT_GRPC_HOST` | `localhost` |
-| `ACCOUNT_GRPC_PORT` | `9091` |
 | `ACCOUNT_GRPC_DEADLINE_SECONDS` | `3` |
+| `TRANSFER_GRPC_DEADLINE_SECONDS` | `5` |
+| `SERVER_PORT` | `8080` |
 
 Flyway owns schema changes; Hibernate runs with `ddl-auto=validate`.
 
@@ -131,6 +193,7 @@ Docker Desktop is required for PostgreSQL Testcontainers integration tests.
 mvn clean verify
 mvn -pl account-service -am test
 mvn -pl transfer-service -am test
+mvn -pl api-gateway -am test
 ```
 
 ## Manual run
@@ -146,6 +209,7 @@ Start Account Service before Transfer Service in separate terminals:
 ```shell
 mvn -f account-service/pom.xml spring-boot:run
 mvn -f transfer-service/pom.xml spring-boot:run
+mvn -f api-gateway/pom.xml spring-boot:run
 ```
 
 Health endpoints:
@@ -153,11 +217,12 @@ Health endpoints:
 ```shell
 curl http://localhost:8081/actuator/health
 curl http://localhost:8082/actuator/health
+curl http://localhost:8080/actuator/health
 ```
 
 ## Current limitations
 
-- API Gateway business endpoints are not implemented.
+- Services must currently be started separately; Docker Compose is the next step.
 - Docker Compose and Kubernetes are not implemented.
 - Local service-to-service gRPC uses plaintext.
 - A process crash between remote mutations and local status persistence can leave a `PENDING` transfer requiring reconciliation.

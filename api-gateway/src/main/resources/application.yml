@@ -3,10 +3,25 @@ spring:
     name: api-gateway
 
 server:
-  port: 8080
+  port: ${SERVER_PORT:8080}
+
+grpc:
+  clients:
+    account:
+      host: ${ACCOUNT_GRPC_HOST:localhost}
+      port: ${ACCOUNT_GRPC_PORT:9091}
+      deadline-seconds: ${ACCOUNT_GRPC_DEADLINE_SECONDS:3}
+    transfer:
+      host: ${TRANSFER_GRPC_HOST:localhost}
+      port: ${TRANSFER_GRPC_PORT:9092}
+      deadline-seconds: ${TRANSFER_GRPC_DEADLINE_SECONDS:5}
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+
+logging:
+  pattern:
+    level: "%5p [correlationId=%X{correlationId:-}]"

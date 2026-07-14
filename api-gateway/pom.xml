@@ -35,6 +35,10 @@
             <groupId>com.mfaiq.bankflow</groupId>
             <artifactId>proto-contract</artifactId>
         </dependency>
+        <dependency>
+            <groupId>io.grpc</groupId>
+            <artifactId>grpc-netty-shaded</artifactId>
+        </dependency>
     </dependencies>
 
     <build>
