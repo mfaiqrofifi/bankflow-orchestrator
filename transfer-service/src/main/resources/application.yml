@@ -1,6 +1,19 @@
 spring:
   application:
     name: transfer-service
+  datasource:
+    url: ${TRANSFER_DB_URL:jdbc:postgresql://localhost:5433/bankflow_transfer}
+    username: ${TRANSFER_DB_USER:bankflow}
+    password: ${TRANSFER_DB_PASSWORD:change-me}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: false
+  flyway:
+    enabled: true
 
 server:
   port: 8082
@@ -10,3 +23,13 @@ management:
     web:
       exposure:
         include: health,info
+
+grpc:
+  server:
+    port: ${TRANSFER_GRPC_PORT:9092}
+
+account:
+  grpc:
+    host: ${ACCOUNT_GRPC_HOST:localhost}
+    port: ${ACCOUNT_GRPC_PORT:9091}
+    deadline-seconds: ${ACCOUNT_GRPC_DEADLINE_SECONDS:3}
