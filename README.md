@@ -1,5 +1,14 @@
 # BankFlow — Banking Transfer Orchestrator
 
+> **Portfolio overview**
+>
+> A distributed banking transfer orchestration system exploring transaction consistency across independent services, with idempotent account mutations, failure compensation, and an auditable transfer ledger.
+>
+> **Tech stack:** Java 21 · Spring Boot · gRPC · PostgreSQL · Flyway · Docker · Testcontainers
+>
+> **Engineering focus:** Distributed transaction processing
+
+
 BankFlow is a personal backend engineering portfolio project that simulates internal banking transfer processing. It exposes a REST API, coordinates synchronous gRPC services, persists account and transfer data in service-owned PostgreSQL databases, and demonstrates idempotent balance mutation, compensation, and a simplified audit ledger.
 
 ## Business problem
